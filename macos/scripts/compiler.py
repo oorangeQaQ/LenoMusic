@@ -16,7 +16,7 @@ def sources(name):
     ]
 
 
-common = sources("core") + ["src/module/ffi/leno_ffi_linux.c"]
+common = sources("core") + ["src/module/ffi/leno_ffi_arm64.c"]
 
 
 def compile_one(item):
@@ -27,7 +27,7 @@ def compile_one(item):
             "xcrun",
             "clang",
             "-arch",
-            "x86_64",
+            "arm64",
             "-O2",
             "-std=c99",
             "-Wno-typedef-redefinition",
@@ -59,7 +59,7 @@ with ThreadPoolExecutor(max_workers=min(7, os.cpu_count() or 2)) as pool:
                 "xcrun",
                 "clang",
                 "-arch",
-                "x86_64",
+                "arm64",
                 "-o",
                 "build/" + target,
                 *objects,

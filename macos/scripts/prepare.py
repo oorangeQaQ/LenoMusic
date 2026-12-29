@@ -60,6 +60,46 @@ for f in [
     "LenoWeb/lib/web_net",
 ]:
     copy2(ref / (f + ".leno"), m / (f + ".leno"))
+
+# ===== Apple Silicon（arm64）原生修复 =====
+# 上游依赖只面向 Intel Mac：0001 修 LenoLang 的 AAPCS64 调用桩、JIT 可执行内存、
+# 回调蹦床编码和 arm64 变参 ABI；0002 让 LenoWeb 的 curl 封装走变参入口，
+# 并补上 0.2.14 需要的 setDownloadTimeouts。两个补丁都打在工作副本上（幂等）。
+import subprocess
+
+
+def apply_patch(name, marker_file, marker):
+    """把 macos/patches 下的补丁打到工作副本。
+
+    这里用系统自带的 patch 而不是 git apply：work 位于 Git 仓库内时，git apply 会
+    按仓库根解析路径并把 build/... 当成不存在的路径，报 "Skipped patch" 后仍返回 0，
+    结果是补丁没打上却继续编译。patch -N 按当前目录解析路径，重复打会失败，配合
+    下面的标记检查即可保证幂等。
+    """
+    target = w / marker_file
+    if marker in target.read_text():
+        print(f"补丁已应用，跳过 {name}", flush=True)
+        return
+    result = subprocess.run(
+        ["patch", "-p1", "-N", "-f", "-i", str(ROOT / "patches" / name)],
+        cwd=w,
+        capture_output=True,
+        text=True,
+    )
+    for reject in w.rglob("*.rej"):
+        reject.unlink()
+    if result.returncode != 0:
+        raise RuntimeError(f"补丁应用失败 {name}: {result.stdout.strip()}")
+    print(f"已应用 {name}", flush=True)
+
+
+apply_patch("0001-lenolang-arm64-ffi.patch", "src/module/ffi/ffi.c", "call_int_va")
+apply_patch(
+    "0002-lenoweb-macos.patch",
+    "build/leno_module/LenoWeb/lib/web_curl_core.leno",
+    "call_int_va",
+)
+
 for name in ["LenoMusic", "LenoSDL3", "LenoImage", "LenoCrypto", "LenoZlib"]:
     toml = m / name / "leno.toml"
     toml.write_text(
@@ -152,7 +192,7 @@ change(
     g_packaged_mode = 1;
     vm_set_res_dir(resolved);
     setvbuf(stdout, NULL, _IOLBF, 0);
-    fprintf(stderr, "[LenoMusic] x86_64 / %s\n", code);
+    fprintf(stderr, "[LenoMusic] arm64 / %s\n", code);
     return lenolang_run_lenb(code);
 #endif
     unsigned char* embedded_data = NULL;""",
